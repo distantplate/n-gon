@@ -6319,7 +6319,7 @@ const m = {
                             let targets = [];
                             let amp = 0.8;
                             let cvals = [255,255 * this.overload / 3000,255];
-                            if (m.fieldUpgrades[5].isHighPower) {cvals = [cvals[1],255,cvals[1]];}
+                            if (m.fieldUpgrades[5].isHighPower) {cvals[0] = 60;}
                             for (let i = 0; i < mob.length; i++) { //list of valid targets
                                 if (!mob[i].alive || (mob[i].isBadTarget && !mob[i].isMobBullet) || mob[i].isInvulnerable) {continue;}
                                 if (mob[i].shield && this.overload >= 3000) {mob[i].damage(Infinity); continue;}
@@ -6336,6 +6336,22 @@ const m = {
                                 ctx.lineDashOffset = 900 * Math.random();
                                 ctx.setLineDash([50 + 120 * Math.random(), 50 * Math.random()]);
                             }
+                            var botLoc = this.position;
+                            if (tech.plasmaBotCount > 0 && tech.isPlasmaBotUpgrade && targets.length > 1) {
+                                let r = 27 * player.scale + 50;
+                                let temp = {
+                                    x: m.pos.x + r * Math.cos(m.angle),
+                                    y: m.pos.y + r * Math.sin(m.angle)
+                                };
+                                botLoc = temp;
+                                for (var i = 0; i < bullet.length; i++) {
+                                    if (bullet[i].botType !== "plasma") continue;
+                                    ctx.beginPath();
+                                    ctx.moveTo(temp.x,temp.y);
+                                    ctx.lineTo(bullet[i].position.x,bullet[i].position.y);
+                                    ctx.stroke();
+                                }
+                            }
                             for (let i = 0; i < targets.length; i++) {//each target shoots a beam to each other target, but no repeats
                                 if (targets.length < 2) {break;}
                                 const loc1 = targets[i].position;
@@ -6350,12 +6366,7 @@ const m = {
                                     else if (d[0] + d[1] < distance) {loc2 = loc3; distance = d[0] + d[1];}
                                 }
                                 if (loc2 !== loc1) {beams.push(loc2);}
-                                if (tech.plasmaBotCount > 0) {
-                                    for (var j = 0; j < bullet.length; j++) {
-                                        if (bullet[j].botType !== "plasma") continue;
-                                        beams.push(bullet[j].position);
-                                    }
-                                }
+                                if (botLoc !== this.position) {beams.push(botLoc);}
                                 for (let a in beams) {
                                     ctx.beginPath();
                                     ctx.moveTo(loc1.x,loc1.y);
@@ -6365,7 +6376,7 @@ const m = {
                                 if (targets[i].alive && !targets[i].isInvulnerable) {
                                     if (targets[i].health > 0.25 && this.overload >= 3000) {
                                         targets[i].health = 0.25;
-                                        if (tech.isIceKill) {targets[i].damage(Infinity);}//having to manually put this here
+                                        if (tech.isPlasmaFreeze && tech.isIceKill) {targets[i].damage(Infinity);}//having to manually put this here
                                         simulation.drawList.push({
                                             x: loc1.x,
                                             y: loc1.y,
@@ -6383,7 +6394,7 @@ const m = {
                             if (this.overload > 3000) {this.explode(); this.reset(); m.energy = 0; return;}//gotta put it here otherwise it won't trigger
                             if (targets.length > 1) {
                                 this.overload += targets.length;
-                                if (tech.plasmaBotCount > 0) {this.overload += 5;}
+                                if (tech.plasmaBotCount > 0) {this.overload += 5 * tech.plasmaBotCount;}
                             }
                         },
                         isSolitonInReach() { //soliton tech: hold the ring until a mob is close enough for it to reach, returns that mob or null

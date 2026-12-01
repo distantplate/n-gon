@@ -8054,11 +8054,27 @@ const b = {
         })
         Composite.add(engine.world, bullet[me]); //add bullet to world
     },
+    setPlasmaBotAngle(skip=false) {
+        let totalPlasmaBots = 0;
+        for (let i = 0; i < bullet.length; i++) {
+            if (skip !== false ? bullet[i] === skip : false) {continue;}
+            if (bullet[i].botType === 'plasma' && bullet[i].isUpgraded) totalPlasmaBots++;
+        }
+        let index = 0;
+        for (let i = 0; i < bullet.length; i++) {
+            if (skip !== false ? bullet[i] === skip : false) {continue;}
+            if (bullet[i].botType === 'plasma' && bullet[i].isUpgraded) {
+                bullet[i].phase = (index/totalPlasmaBots) * 2 * Math.PI;
+                index++;
+            }
+        }
+    },
     plasmaBot(position = { x: player.position.x + 50 * (Math.random() - 0.5), y: player.position.y + 50 * (Math.random() - 0.5) }, isKeep = true) {
         const me = bullet.length;
         const dir = m.angle;
         const RADIUS = 21
         bullet[me] = Bodies.polygon(position.x, position.y, 5, RADIUS, {
+            isUpgraded: tech.isPlasmaBotUpgrade,
             botType: "plasma",
             angle: dir,
             friction: 0,
@@ -8082,12 +8098,32 @@ const b = {
             beforeDmg() {
                 this.lockedOn = null
             },
-            onEnd() { },
+            onEnd() {
+                b.setPlasmaBotAngle(this);
+            },
+            phase: 2 * Math.PI * Math.random(),
             do() {
-                const distanceToPlayer = Vector.magnitude(Vector.sub(this.position, m.pos))
-                if (distanceToPlayer > 150) this.force = Vector.mult(Vector.normalise(Vector.sub(m.pos, this.position)), this.mass * this.acceleration) //if far away move towards player
-                Matter.Body.setVelocity(this, Vector.add(Vector.mult(this.velocity, 0.90), Vector.mult(player.velocity, 0.17))); //add player's velocity
-                const rangeScale = tech.plasmaRangeScale * tech.bulletsLastLonger //plasma jet tech and anti-shear topology tech, each one's stacks add up, and the two multiply
+                if (this.isUpgraded) {
+                    const size = [5,54];
+                    const orbitSpeed = 1;
+                    const time = simulation.cycle/30 + this.phase;
+                    const r = 27 * player.scale + RADIUS;
+                    const offset = { 
+                        x: (r + size[0] * (1 + Math.cos(time))) * Math.cos(m.angle),
+                        y: (r + size[0] * (1 + Math.cos(time))) * Math.sin(m.angle)
+                    };
+                    const orbit = {
+                        x: offset.x - size[1] * Math.sin(m.angle) * Math.sin(time),
+                        y: offset.y + size[1] * Math.cos(m.angle) * Math.sin(time)
+                    }
+                    Matter.Body.setPosition(this, Vector.add(m.pos, orbit));
+
+                } else {
+                    const distanceToPlayer = Vector.magnitude(Vector.sub(this.position, m.pos))
+                    if (distanceToPlayer > 150) this.force = Vector.mult(Vector.normalise(Vector.sub(m.pos, this.position)), this.mass * this.acceleration) //if far away move towards player
+                    Matter.Body.setVelocity(this, Vector.add(Vector.mult(this.velocity, 0.90), Vector.mult(player.velocity, 0.17))); //add player's velocity
+                }
+                const rangeScale = tech.plasmaRangeScale * tech.bulletsLastLonger * (this.isUpgraded ? 1.5 : 1) //plasma jet tech and anti-shear topology tech, each one's stacks add up, and the two multiply
 
                 if (!(simulation.cycle % this.lookFrequency)) { //find closest
                     this.lockedOn = null;
@@ -8114,7 +8150,7 @@ const b = {
                     const unit = Vector.normalise(sub)
                     if (DIST < rangeScale * 450 && m.energy > this.drainThreshold) {
                         const energyScale = tech.isElectronvolt ? b.electronvoltBotScale : 1 //electronvolt tech: 0.75x energy
-                        m.energy -= 0.001 * energyScale
+                        m.energy -= 0.001 * energyScale * (this.isUpgraded ? 0.5 : 1)
                         //calculate laser collision
                         let range = rangeScale * (120 + 300 * Math.sqrt(Math.random()))
                         const path = [{ x: this.position.x, y: this.position.y }, { x: this.position.x + range * unit.x, y: this.position.y + range * unit.y }];
@@ -8190,9 +8226,11 @@ const b = {
                         ctx.stroke();
                     }
                 }
+                if (this.isUpgraded) {this.collisionFilter.mask = 0;}
             }
         })
         Composite.add(engine.world, bullet[me]); //add bullet to world
+        b.setPlasmaBotAngle();
     },
     orbitBot(position = player.position, isKeep = true) {
         const me = bullet.length;

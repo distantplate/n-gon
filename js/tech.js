@@ -12041,20 +12041,21 @@ const tech = {
         isBot: true,
         isBotTech: true,
         allowed() {
-            return m.fieldMode === 5 && !tech.isPlasmaBall && !tech.isPlasmaBoost && tech.extruderRange === 15 && !tech.isElectricPotential && (build.isExperimentSelection || powerUps.research.count > 2) //extruderRange is above 15 with refractory metal
+            return m.fieldMode === 5 && (!tech.isPlasmaBall || tech.isPlasmaCascade) && !tech.isPlasmaBoost && tech.extruderRange === 15 && !tech.isElectricPotential && (build.isExperimentSelection || powerUps.research.count > 2) //extruderRange is above 15 with refractory metal
         },
         requires: "plasma torch, not plasma ball, refractory metal, electric potential, dielectric",
         effect() {
-            if (b.totalBots() > 0 ? b.totalBots() != tech.plasmaBotCount : false) {b.convertBotsTo("plasma-bot");}
             tech.plasmaBotCount++;
             b.plasmaBot();
             if (build.isExperimentSelection) {
                 document.getElementById("field-" + m.fieldMode).classList.remove("build-field-selected");
                 document.getElementById("field-0").classList.add("build-field-selected");
             }
-            m.setField("field emitter")
-            if (!build.isExperimentSelection) powerUps.spawn(m.pos.x, m.pos.y + 30, "field"); //eject plasma torch as a field power up that drops to the ground
-            powerUps.research.expend(3)
+            if (!tech.isPlasmaBotUpgrade) {
+                m.setField("field emitter")
+                if (!build.isExperimentSelection) powerUps.spawn(m.pos.x, m.pos.y + 30, "field"); //eject plasma torch as a field power up that drops to the ground
+                powerUps.research.expend(3)
+            }
         },
         remove() {
             if (this.count > 0) {
@@ -12069,6 +12070,37 @@ const tech = {
                     }
                 }
                 powerUps.research.changeRerolls(3)
+            }
+        }
+    },
+    {
+        name: "focused fire",
+        description: `convert and <strong>upgrade</strong> your <strong class='color-bot' data-help='bot'>bots</strong> into <strong class='color-bot' data-help='bot'>plasma bots</strong><br><span style ="float: right;"><span class="expend" data-help="expend">expend</span> ${powerUps.orb.research(1)} per conversion</span>`,
+        isFieldTech: true,
+        maxCount: 1,
+        count: 0,
+        frequency: 3,
+        frequencyDefault: 3,
+        isBot: true,
+        isBotTech: true,
+        allowed() {
+            return tech.plasmaBotCount > 0 && b.totalBots() > 2 && !b.hasBotUpgrade() && (build.isExperimentSelection || powerUps.research.count >= b.totalBots())
+        },
+        requires: "plasma bot and at least 3 bots",
+        effect() {
+            tech.isPlasmaBotUpgrade = true
+            powerUps.research.expend(b.totalBots() - tech.Count)
+            b.convertBotsTo("plasma-bot")
+            for (let i = 0; i < bullet.length; i++) {
+                if (bullet[i].botType === 'plasma') bullet[i].isUpgraded = true
+            }
+        },
+        remove() {
+            tech.isPlasmaBotUpgrade = false
+            if (this.count) {
+                for (let i = 0; i < bullet.length; i++) {
+                    if (bullet[i].botType === 'plasma') bullet[i].isUpgraded = false
+                }
             }
         }
     },
