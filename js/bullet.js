@@ -1827,7 +1827,7 @@ const b = {
                                     },
                                 })
                                 break
-                            }
+                            }T
                         }
                     }
                 },
@@ -8102,11 +8102,30 @@ const b = {
                 b.setPlasmaBotAngle(this);
             },
             phase: 2 * Math.PI * Math.random(),
+            link() {
+                if (m.plasmaBall.cascading[0] == false) {return;}
+                if (!m.plasmaBall.isOn) {m.plasmaBall.cascading[0] = false; return;}
+                const vals = m.plasmaBall.cascading;
+                const unit = {x: Math.cos(m.angle),y: Math.sin(m.angle)};
+                const start = Vector.add(this.position, Vector.mult(unit, RADIUS));
+                const end = Vector.add(m.pos, Vector.mult(unit, 27 * player.scale + 60));
+                ctx.strokeStyle = vals[2];
+                ctx.lineWidth = 5;
+                if (!vals[1]) {
+                    ctx.lineDashOffset = 900 * Math.random();
+                    ctx.setLineDash([50 + 120 * Math.random(), 50 * Math.random()]);
+                }
+                ctx.beginPath();
+                ctx.moveTo(start.x,start.y);
+                ctx.lineTo(end.x,end.y);
+                ctx.stroke();
+                if (!vals[1]) ctx.setLineDash([]);
+            },
             do() {
                 if (this.isUpgraded) {
-                    const size = [5,54];
-                    const orbitSpeed = 1;
-                    const time = simulation.cycle/30 + this.phase;
+                    let size = [5,54];
+                    const orbitSpeed = 30;
+                    const time = simulation.cycle/orbitSpeed + this.phase;
                     const r = 27 * player.scale + RADIUS;
                     const offset = { 
                         x: (r + size[0] * (1 + Math.cos(time))) * Math.cos(m.angle),
@@ -8117,7 +8136,8 @@ const b = {
                         y: offset.y + size[1] * Math.cos(m.angle) * Math.sin(time)
                     }
                     Matter.Body.setPosition(this, Vector.add(m.pos, orbit));
-
+                    Matter.Body.setAngle(this, m.angle + Math.PI);
+                    if (tech.isPlasmaCascade) {this.link();}
                 } else {
                     const distanceToPlayer = Vector.magnitude(Vector.sub(this.position, m.pos))
                     if (distanceToPlayer > 150) this.force = Vector.mult(Vector.normalise(Vector.sub(m.pos, this.position)), this.mass * this.acceleration) //if far away move towards player

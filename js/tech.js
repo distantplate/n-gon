@@ -12075,7 +12075,7 @@ const tech = {
     },
     {
         name: "focused fire",
-        description: `convert and <strong>upgrade</strong> your <strong class='color-bot' data-help='bot'>bots</strong> into <strong class='color-bot' data-help='bot'>plasma bots</strong><br><span style ="float: right;"><span class="expend" data-help="expend">expend</span> ${powerUps.orb.research(1)} per conversion</span>`,
+        description: `convert and <strong>upgrade</strong> your <strong class='color-bot' data-help='bot'>bots</strong> into <strong class='color-bot' data-help='bot'>plasma bots</strong><br><strong>2x</strong> efficiency, <strong>1.5x</strong> range<span style ="float: right;"><span class="expend" data-help="expend">expend</span> ${powerUps.orb.research(1)} per conversion</span>`,
         isFieldTech: true,
         maxCount: 1,
         count: 0,
@@ -12361,6 +12361,7 @@ const tech = {
         }
     },
     {
+        //this one has a bunch of synergies
         name: "resonance cascade",
         descriptionFunction() {
                 return `prepare for <strong class='color-plasma' data-help='plasma'>unforseen consequences</strong><br><em>still experimental, use at your own risk</em><span style ="float: right;"><span class="expend" data-help="expend">expend</span> ${powerUps.orb.research(2)}</span>` 
@@ -12368,8 +12369,8 @@ const tech = {
         isFieldTech: true,
         maxCount: 1,
         count: 0,
-        frequency: 2,
-        frequencyDefault: 2,
+        frequency: 1,
+        frequencyDefault: 1,
         allowed() {
             return tech.isPlasmaBall && (build.isExperimentSelection || powerUps.research.count > 1)
         },
@@ -12381,6 +12382,25 @@ const tech = {
         remove() {
             tech.isPlasmaCascade = false;
             if (this.count > 0) powerUps.research.changeRerolls(this.count * 2)
+        }
+    },
+    {
+        name: "warp drive",
+        description: "<strong>teleport</strong> to <strong class='color-plasma' data-help='plasma'>plasma</strong> ball when it <strong>pops</strong><br><strong>1.25x</strong> <strong class='color-plasma' data-help='plasma'>plasma</strong> ball explosion <strong class='color-d' data-help='damage'>damage</strong>",
+        isFieldTech: true,
+        maxCount: 1,
+        count: 0,
+        frequency: 1,
+        frequencyDefault: 1,
+        allowed() {
+            return m.fieldMode === 5 && tech.isPlasmaBall
+        },
+        requires: "plasma ball",
+        effect() {
+            tech.isPlasmaTP = true
+        },
+        remove() {
+            tech.isPlasmaTP = false;
         }
     },
     {
@@ -12408,8 +12428,8 @@ const tech = {
         isFieldTech: true,
         maxCount: 1,
         count: 0,
-        frequency: 2,
-        frequencyDefault: 2,
+        frequency: 1,
+        frequencyDefault: 1,
         allowed() {
             return m.fieldMode === 5 && tech.isPlasmaBall && !tech.isPlasmaRing
         },
@@ -12443,6 +12463,83 @@ const tech = {
         remove() {
             tech.isPlasmaRing = false
         }
+    },
+    {
+        name: "Archetype: erasure",
+        description: "a durable build that excels in crowd control</br>the more mobs there are, the stronger it gets",
+        maxCount: 1,
+        count: 0,
+        frequency: 0,
+        frequencyDefault: 0,
+        isInstant: true,
+        allowed() {
+            return m.fieldMode === 5 && tech.isPlasmaBall && build.isExperimentSelection
+        },
+        requires: "experiment mode, plasma ball",
+        effect() {
+            tech.giveTech("degenerate matter");
+            tech.giveTech("electronvolt");
+            tech.giveTech("cold plasma");
+            tech.giveTech("freezer burn");
+            tech.giveTech("remote detonation");
+            tech.giveTech("resonance cascade");
+            for (var i = 0; i < 3; i++) {
+                b.plasmaBot();tech.plasmaBotCount++;
+            }
+            tech.giveTech("focused fire");
+        },
+        remove() { }
+    },
+    {
+        name: "Archetype: supernova",
+        description: "a hard-hitting build that focuses on area of effect<br>anything not behind cover will regret it",
+        maxCount: 1,
+        count: 0,
+        frequency: 0,
+        frequencyDefault: 0,
+        isInstant: true,
+        allowed() {
+            return m.fieldMode === 5 && tech.isPlasmaBall && !tech.isPlasmaRing && build.isExperimentSelection
+        },
+        requires: "experiment mode, plasma ball",
+        effect() {
+            tech.giveTech("decorrelation");
+            tech.giveTech("anticorrelation");
+            tech.giveTech("capacitor bank");
+            tech.giveTech("dielectric");
+            tech.giveTech("band gap");
+            tech.giveTech("polariton");
+            tech.giveTech("cyclotron");
+            tech.giveTech("z-pinch");
+            for (var i = 0; i < 3; i++) {
+                tech.giveTech("anti-shear topology");
+            }
+        },
+        remove() { }
+    },
+    {
+        name: "Archetype: shock & awe",
+        description: "a mobile build made to stop mobs in their tracks<br>used right, few obstacles can get in its way",
+        maxCount: 1,
+        count: 0,
+        frequency: 0,
+        frequencyDefault: 0,
+        isInstant: true,
+        allowed() {
+            return m.fieldMode === 5 && tech.isPlasmaBall && build.isExperimentSelection
+        },
+        requires: "experiment mode, plasma ball",
+        effect() {
+            tech.giveTech("electronvolt");
+            tech.giveTech("cold plasma");
+            tech.giveTech("superfluidity");
+            tech.giveTech("crystallizer");
+            tech.giveTech("corona discharge");
+            tech.giveTech("remote detonation");
+            tech.giveTech("warp drive");
+            tech.giveTech("cyclotron");
+        },
+        remove() { }
     },
     {
         name: "frame-dragging", //"non-inertial frame",

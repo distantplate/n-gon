@@ -6314,8 +6314,9 @@ const m = {
                             }
                         },
                         overload: 0,
-                        cascade() {
-                            if (m.energy <= this.drain) {return}
+                        cascading: [false,false,"rgb(0,0,0)"],
+                        cascade(doExplode,damageMod = 1) {
+                            if (m.energy <= this.drain * 3) {return}
                             let targets = [];
                             let amp = 0.8;
                             let cvals = [255,255 * this.overload / 3000,255];
@@ -6338,19 +6339,13 @@ const m = {
                             }
                             var botLoc = this.position;
                             if (tech.plasmaBotCount > 0 && tech.isPlasmaBotUpgrade && targets.length > 1) {
-                                let r = 27 * player.scale + 50;
+                                let r = 27 * player.scale + 60;
                                 let temp = {
                                     x: m.pos.x + r * Math.cos(m.angle),
                                     y: m.pos.y + r * Math.sin(m.angle)
                                 };
                                 botLoc = temp;
-                                for (var i = 0; i < bullet.length; i++) {
-                                    if (bullet[i].botType !== "plasma") continue;
-                                    ctx.beginPath();
-                                    ctx.moveTo(temp.x,temp.y);
-                                    ctx.lineTo(bullet[i].position.x,bullet[i].position.y);
-                                    ctx.stroke();
-                                }
+                                this.cascading = [true,(targets.length > 15),"rgb("+cvals[0]+","+cvals[1]+","+cvals[2]+")"];
                             }
                             for (let i = 0; i < targets.length; i++) {//each target shoots a beam to each other target, but no repeats
                                 if (targets.length < 2) {break;}
@@ -6385,17 +6380,90 @@ const m = {
                                             time: 8
                                         });
                                     }
-                                    targets[i].damage(0.1 * amp);
+                                    targets[i].damage(0.1 * damageMod * amp);
+                                    if (damageMod * amp >= 100) {
+                                        simulation.drawList.push({
+                                            x: loc1.x,
+                                            y: loc1.y,
+                                            radius: targets[i].radius * 1.5,
+                                            color: "rgba("+cvals[0]+","+cvals[1]+","+cvals[2]+",0.5)",
+                                            time: 8
+                                        });
+                                    }
                                     this.electronvolt(targets[i]);
                                     if (tech.isPlasmaFreeze) {b.coldPlasma(targets[i]);}
                                 }
                             }
                             if (targets.length < 16) ctx.setLineDash([]);//reset beams if neccessary
-                            if (this.overload > 3000) {this.explode(); this.reset(); m.energy = 0; return;}//gotta put it here otherwise it won't trigger
+                            if (this.overload > 3000) {//gotta put it here otherwise it won't trigger
+                                m.energy = 0;
+                                if (doExplode == true) {this.explode(); this.reset();}
+                                return;
+                            }
                             if (targets.length > 1) {
                                 this.overload += targets.length;
                                 if (tech.plasmaBotCount > 0) {this.overload += 5 * tech.plasmaBotCount;}
                             }
+                        },
+                        tpCycles: 0,
+                        warp() {
+                            if (m.energy <= this.drain * 3) {return}
+                            if (simulation.cycle < this.tpCycles) {return}
+                            const tpOffset = [this.position.x - player.position.x,this.position.y - player.position.y];
+                            let tpBounds = {
+                                max: {x: player.bounds.max.x + tpOffset[0],y: player.bounds.max.y + tpOffset[1]},
+                                min: {x: player.bounds.min.x + tpOffset[0],y: player.bounds.min.y + tpOffset[1]}
+                            };
+                            let inPlayer = Matter.Query.region(mob,tpBounds);
+                            if (inPlayer.length > 0) {
+                                for (let a in inPlayer) {
+                                    if (tech.isPlasmaCascade && !inPlayer[a].shield && !inPlayer[a].isShielded && !inPlayer[a].isBoss) {
+                                        simulation.drawList.push({
+                                            x: inPlayer[a].position.x,
+                                            y: inPlayer[a].position.y,
+                                            radius: inPlayer[a].radius * 1.5,
+                                            color: m.fieldUpgrades[5].isHighPower ? "rgba(60,0,255,0.5)" : "rgba(255,0,255,0.5)",
+                                            time: 8
+                                        });
+                                        inPlayer[a].death();
+                                    } else {return}
+                                }
+                            }
+                            Matter.Body.setPosition(player,this.position);
+                            const range = 600 + this.effectRadius * 1.5;
+                            for (let i = 0, len = mob.length; i < len; ++i) { //push away mobs when firing
+                                if (!mob[i].isUnblockable) {
+                                    const SUB = Vector.sub(mob[i].position, this.position)
+                                    const DISTANCE = Vector.magnitude(SUB)
+                                    if (DISTANCE < range + mob[i].radius) {
+                                        const DEPTH = 100 + Math.min(range - DISTANCE + mob[i].radius, 1500)
+                                        const FORCE = Vector.mult(Vector.normalise(SUB), 0.0015 * Math.sqrt(DEPTH) * mob[i].mass)
+                                        mob[i].force.x += FORCE.x;
+                                        mob[i].force.y += FORCE.y;
+                                    }
+                                }
+                            }
+                            for (let i = 0, len = body.length; i < len; ++i) { //push away blocks when firing
+                                const SUB = Vector.sub(body[i].position, this.position)
+                                const DISTANCE = Vector.magnitude(SUB)
+                                if (DISTANCE < range) {
+                                    const DEPTH = Math.min(range - DISTANCE, 500)
+                                    const FORCE = Vector.mult(Vector.normalise(SUB), 0.003 * Math.sqrt(DEPTH) * body[i].mass)
+                                    body[i].force.x += FORCE.x;
+                                    body[i].force.y += FORCE.y - body[i].mass * simulation.g * 1.5; //kick up a bit to give them some arc
+                                }
+                            }
+                            for (let i = 0, len = powerUp.length; i < len; ++i) { //push away blocks when firing
+                                const SUB = Vector.sub(powerUp[i].position, this.position)
+                                const DISTANCE = Vector.magnitude(SUB)
+                                if (DISTANCE < range) {
+                                    const DEPTH = Math.min(range - DISTANCE, 500)
+                                    const FORCE = Vector.mult(Vector.normalise(SUB), 0.002 * Math.sqrt(DEPTH) * powerUp[i].mass)
+                                    powerUp[i].force.x += FORCE.x;
+                                    powerUp[i].force.y += FORCE.y - powerUp[i].mass * simulation.g * 1.5; //kick up a bit to give them some arc
+                                }
+                            }
+                            this.tpCycles = simulation.cycle + 15;
                         },
                         isSolitonInReach() { //soliton tech: hold the ring until a mob is close enough for it to reach, returns that mob or null
                             const end = 1.4 * this.effectRadius + 40
@@ -6625,7 +6693,8 @@ const m = {
                                         }
                                     }
                                 }
-                                if (m.crouch && tech.isPlasmaCascade) {this.cascade();}
+                                this.cascading[0] = false;
+                                if (m.crouch && tech.isPlasmaCascade) {this.cascade(true);}
                                 if (this.overload > 0) {this.overload -= 10;}
                                 if (this.overload < 0) {this.overload = 0;}
                                 let visible = null //arc targets the ball can see
@@ -6748,6 +6817,11 @@ const m = {
                             return isInside
                         },
                         explode() { //a blast that grows out of the ball's squished shape and stops at the map, damaging mobs inside it, plasma ring tech: it collapses inward instead
+                            if (tech.isPlasmaTP && !this.isAttached) this.warp()
+                            if (m.crouch && tech.isRemotePlasma && tech.isPlasmaCascade && this.overload < 3000) {
+                                this.cascade(false,150) //2.5 seconds worth of cascade damage
+                                this.overload = 0
+                            }
                             const ball = this
                             const x = this.position.x
                             const y = this.position.y
@@ -6773,7 +6847,7 @@ const m = {
                             const points = ring.map(() => ({ x, y }))
                             const band = this.ringWidth * R
                             //last change I make for a while
-                            const dmg = this.damage * (tech.isControlPlasma ? 2 : 1) * (isRing ? this.ringDamage : 1) * (2 * toggle + 1) //cyclotron tech: a released ball does 2x damage, and it's always released when it explodes
+                            const dmg = this.damage * (tech.isControlPlasma ? 2 : 1) * (isRing ? this.ringDamage : 1) * (2 * toggle + 1) * (tech.isPlasmaTP ? 1.25 : 1) //cyclotron tech: a released ball does 2x damage, and it's always released when it explodes
                             simulation.ephemera.push({
                                 isProjectile: true, //b.clearProjectiles() discards it
                                 size: 1,
@@ -6819,10 +6893,21 @@ const m = {
                                         ball.drawBlob(points, x, y, this.alpha)
                                     }
                                     //damage mobs inside the blast
+                                    let mult = 1
+                                    if (tech.isPlasmaBlast && tech.isPlasmaCascade) {//resonance cascade synergy - increase damage by 25% per mob hit
+                                        mult = 0.75
+                                        for (let i = 0, len = mob.length; i < len; i++) {
+                                            if (mob[i].alive && (!mob[i].isBadTarget || mob[i].isMobBullet) && !mob[i].isInvulnerable) {
+                                                if (Vector.magnitude(Vector.sub({ x, y }, mob[i].position)) < reach + mob[i].radius && (isRing ? ball.isOnRing(points, mob[i], band * this.size / 2) : ball.isInBlob(points, mob[i]))) {
+                                                    mult += 0.25
+                                                }
+                                            }
+                                        }
+                                    }
                                     for (let i = 0, len = mob.length; i < len; i++) {
                                         if (mob[i].alive && (!mob[i].isBadTarget || mob[i].isMobBullet) && !mob[i].isInvulnerable) {
                                             if (Vector.magnitude(Vector.sub({ x, y }, mob[i].position)) < reach + mob[i].radius && (isRing ? ball.isOnRing(points, mob[i], band * this.size / 2) : ball.isInBlob(points, mob[i]))) {
-                                                mob[i].damage(dmg);
+                                                mob[i].damage(dmg * mult);
                                                 ball.electronvolt(mob[i])
                                                 if (tech.isPlasmaFreeze) b.coldPlasma(mob[i])
                                             }
